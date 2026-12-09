@@ -1,0 +1,41 @@
+name: Discord changelog
+on:
+  release:
+    types: [published]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build payload
+        env:
+          RELEASE_JSON: ${{ toJson(github.event.release) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          rel = json.loads(os.environ["RELEASE_JSON"])
+          tag = rel.get("tag_name", "")
+          payload = {
+              "embeds": [{
+                  "title": f"Alias AIO {tag}",
+                  "description": (rel.get("body") or "New release")[:3900],
+                  "color": 0x8C9BFF,
+                  "fields": [
+                      {"name": "Version", "value": tag, "inline": True},
+                      {"name": "Date", "value": (rel.get("published_at") or "")[:10], "inline": True},
+                  ],
+                  "footer": {"text": "Alias AIO Change Logs"},
+                  "timestamp": rel.get("published_at"),
+              }],
+              "allowed_mentions": {"parse": []},
+          }
+          with open("/tmp/payload.json", "w", encoding="utf-8") as fh:
+              json.dump(payload, fh)
+          PY
+      - name: Send to Discord
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -A "AliasAIO/1.0" -H "Content-Type: application/json" --data-binary @/tmp/payload.json "$WEBHOOK_URL")
+          echo "Discord HTTP $code"
+          test "$code" = "204"
