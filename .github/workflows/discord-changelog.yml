@@ -15,14 +15,21 @@ jobs:
           import json, os
           rel = json.loads(os.environ["RELEASE_JSON"])
           tag = rel.get("tag_name", "")
+          version = tag.lstrip("v")
+          download = next(
+              (a.get("browser_download_url") for a in rel.get("assets", []) if a.get("name", "").lower().endswith(".exe")),
+              f"https://github.com/BinaeeKarim/alias-aio-releases/releases/download/{tag}/Alias-AIO-Setup-{version}.exe",
+          )
           payload = {
               "embeds": [{
                   "title": f"Alias AIO {tag}",
+                  "url": rel.get("html_url") or download,
                   "description": (rel.get("body") or "New release")[:3900],
                   "color": 0x8C9BFF,
                   "fields": [
                       {"name": "Version", "value": tag, "inline": True},
                       {"name": "Date", "value": (rel.get("published_at") or "")[:10], "inline": True},
+                      {"name": "Windows - Download", "value": f"[Download the installer]({download})", "inline": False},
                   ],
                   "footer": {"text": "Alias AIO Change Logs"},
                   "timestamp": rel.get("published_at"),
