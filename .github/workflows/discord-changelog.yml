@@ -23,7 +23,7 @@ jobs:
           payload = {
               "embeds": [{
                   "title": f"Alias AIO {tag}",
-                  "url": rel.get("html_url") or download,
+                  "url": "https://whop.com/alias-aio/",
                   "description": (rel.get("body") or "New release")[:3900],
                   "color": 0x8C9BFF,
                   "fields": [
