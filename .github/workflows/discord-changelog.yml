@@ -2,23 +2,55 @@ name: Discord changelog
 on:
   release:
     types: [published]
-permissions: {}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (e.g. v0.1.24)"
+        required: true
+        type: string
+permissions:
+  contents: read
 jobs:
   notify:
     runs-on: ubuntu-latest
     steps:
-      - name: Build payload
+      - name: Resolve release
         env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
           RELEASE_JSON: ${{ toJson(github.event.release) }}
         run: |
           python3 - <<'PY'
+          import json, os, urllib.request
+          if os.environ.get("EVENT_NAME") == "workflow_dispatch":
+              tag = os.environ.get("INPUT_TAG", "").strip()
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}",
+                  headers={
+                      "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "AliasAIO",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  rel = json.loads(resp.read().decode())
+          else:
+              rel = json.loads(os.environ.get("RELEASE_JSON") or "{}")
+          with open("/tmp/release.json", "w", encoding="utf-8") as fh:
+              json.dump(rel, fh)
+          PY
+      - name: Build payload
+        run: |
+          python3 - <<'PY'
           import json, os
-          rel = json.loads(os.environ["RELEASE_JSON"])
+          rel = json.load(open("/tmp/release.json", encoding="utf-8"))
           tag = rel.get("tag_name", "")
           version = tag.lstrip("v")
+          repo = os.environ["GITHUB_REPOSITORY"]
           download = next(
               (a.get("browser_download_url") for a in rel.get("assets", []) if a.get("name", "").lower().endswith(".exe")),
-              f"https://github.com/BinaeeKarim/alias-aio-releases/releases/download/{tag}/Alias-AIO-Setup-{version}.exe",
+              f"https://github.com/{repo}/releases/download/{tag}/Alias-AIO-Setup-{version}.exe",
           )
           payload = {
               "embeds": [{
