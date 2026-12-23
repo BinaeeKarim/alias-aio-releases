@@ -55,7 +55,7 @@ jobs:
           payload = {
               "embeds": [{
                   "title": f"Alias AIO {tag}",
-                  "url": "https://whop.com/alias-aio/",
+                  "url": f"https://github.com/{repo}/releases/tag/{tag}",
                   "description": (rel.get("body") or "New release")[:3900],
                   "color": 0x8C9BFF,
                   "fields": [
