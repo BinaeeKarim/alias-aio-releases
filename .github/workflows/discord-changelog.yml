@@ -1,11 +1,11 @@
-name: Discord update notice
+name: Discord changelog
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to announce (e.g. v0.1.59)"
+        description: "Release tag to announce (e.g. v0.1.24)"
         required: true
         type: string
 permissions:
@@ -40,71 +40,34 @@ jobs:
           with open("/tmp/release.json", "w", encoding="utf-8") as fh:
               json.dump(rel, fh)
           PY
-      - name: Build update notice
+      - name: Build payload
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request
-          from datetime import datetime, timezone
+          import json, os, re
           rel = json.load(open("/tmp/release.json", encoding="utf-8"))
           tag = rel.get("tag_name", "")
           version = tag.lstrip("v")
           repo = os.environ["GITHUB_REPOSITORY"]
-          body = rel.get("body") or ""
           download = next(
               (a.get("browser_download_url") for a in rel.get("assets", []) if a.get("name", "").lower().endswith(".exe")),
-              f"https://github.com/{repo}/releases/latest/download/Alias-AIO-Setup.exe",
+              f"https://github.com/{repo}/releases/download/{tag}/Alias-AIO-Setup-{version}.exe",
           )
-
-          # Optional vs Mandatory: marker in the release body, else min_app_version.
-          if "alias-update: mandatory" in body:
-              mandatory = True
-          elif "alias-update: optional" in body:
-              mandatory = False
-          else:
-              mandatory = False
-              try:
-                  req = urllib.request.Request("https://api.aliasaio.com/api/public", headers={"User-Agent": "AliasAIO"})
-                  with urllib.request.urlopen(req, timeout=10) as resp:
-                      pub = json.loads(resp.read().decode())
-                  min_v = str(pub.get("min_app_version") or "").strip()
-                  def parts(v):
-                      out = []
-                      for piece in str(v or "").lstrip("v").split("."):
-                          digits = "".join(ch for ch in piece if ch.isdigit())
-                          out.append(int(digits) if digits else 0)
-                      while len(out) < 3:
-                          out.append(0)
-                      return tuple(out[:3])
-                  mandatory = bool(min_v and parts(version) <= parts(min_v))
-              except Exception:
-                  mandatory = False
-
-          published = rel.get("published_at") or ""
-          try:
-              dt = datetime.fromisoformat(published.replace("Z", "+00:00")) if published else datetime.now(timezone.utc)
-          except Exception:
-              dt = datetime.now(timezone.utc)
-          unix = int(dt.timestamp())
-          label = "Mandatory" if mandatory else "Optional"
-          desc = (
-              "Update **Mandatory** - this update is required to keep using Alias AIO."
-              if mandatory else
-              "Update **Optional** - this update is available to install now."
-          )
+          body = rel.get("body") or "New release"
+          # Hidden release marker is for automation (Mandatory/Optional) only.
+          body = re.sub(r"\s*<!--\s*alias-update:\s*(?:mandatory|optional)\s*-->\s*", "\n", body, flags=re.I).strip()
           payload = {
               "embeds": [{
-                  "title": f"Update {tag} Available",
-                  "url": "https://aliasaio.com",
-                  "description": desc,
+                  "title": f"Alias AIO {tag}",
+                  "url": f"https://github.com/{repo}/releases/tag/{tag}",
+                  "description": body[:3900],
                   "color": 0x8C9BFF,
                   "fields": [
                       {"name": "Version", "value": tag, "inline": True},
-                      {"name": "Update", "value": label, "inline": True},
-                      {"name": "Date", "value": f"<t:{unix}:F>", "inline": True},
-                      {"name": "Download", "value": f"[Download the installer]({download})", "inline": False},
+                      {"name": "Date", "value": (rel.get("published_at") or "")[:10], "inline": True},
+                      {"name": "Windows - Download", "value": f"[Download the installer]({download})", "inline": False},
                   ],
-                  "footer": {"text": "Alias AIO Updates"},
-                  "timestamp": dt.isoformat(),
+                  "footer": {"text": "Alias AIO Change Logs"},
+                  "timestamp": rel.get("published_at"),
               }],
               "allowed_mentions": {"parse": []},
           }
